@@ -88,8 +88,8 @@ class TestMarimoPlugin:
         """
         matches: List[Match[str]] = find_marimo_code_fences(markdown)
         assert len(matches) == 2
-        assert matches[0].group(2).strip() == "print('Hello')"
-        assert matches[1].group(2).strip() == "print('Display')"
+        assert matches[0].group("code").strip() == "print('Hello')"
+        assert matches[1].group("code").strip() == "print('Display')"
 
     def test_collect_marimo_code(self) -> None:
         markdown: str = """
@@ -103,6 +103,42 @@ class TestMarimoPlugin:
         code_blocks, matches = collect_marimo_code(markdown)
         assert code_blocks == ["code1", "code2"]
         assert len(matches) == 2
+
+    def test_collect_marimo_code_with_nested_code_block(self) -> None:
+        markdown: str = (
+            "````python {marimo}\n"
+            'mo.md("""\n'
+            "```python\n"
+            "x = 1\n"
+            "```\n"
+            '""")\n'
+            "````\n"
+            "Some text\n"
+            "```python {marimo}\n"
+            "code2\n"
+            "```\n"
+        )
+        code_blocks, matches = collect_marimo_code(markdown)
+        assert code_blocks == ['mo.md("""\n```python\nx = 1\n```\n""")', "code2"]
+        assert len(matches) == 2
+
+    def test_on_page_markdown_with_nested_code_block(self, mock_page: MagicMock):
+        plugin = MarimoPlugin()
+        markdown = (
+            "````python {marimo}\n"
+            "import marimo as mo\n"
+            'mo.md("""\n'
+            "```python\n"
+            "print('NestedCode')\n"
+            "```\n"
+            '""")\n'
+            "````"
+        )
+        result = plugin.on_page_markdown(markdown, page=mock_page, config=MagicMock(), files=None)
+        result = plugin.on_post_page(result, page=mock_page, config=MagicMock())
+        assert "````" not in result
+        assert "NestedCode" in result
+        assert "<marimo-island" in result
 
     def test_is_inside_four_backticks(self):
         markdown = "Some text\n````\n```python {marimo}\ncode\n```\n````\nMore text"

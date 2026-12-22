@@ -17,7 +17,13 @@ from .blocks import MarimoBlocksExtension
 
 log = logging.getLogger("mkdocs.plugins.marimo")
 
-CODE_FENCE_REGEX = re.compile(r"```python\s*{marimo([^}]*)}\n([\s\S]+?)```", flags=re.MULTILINE)
+# The closing fence must be on its own line and use the same number of backticks
+# as the opening fence, so a ```` fence can contain a nested ``` code block.
+CODE_FENCE_REGEX = re.compile(
+    r"(?P<fence>`{3,})python\s*{marimo(?P<options>[^}]*)}\n"
+    r"(?P<code>[\s\S]+?)^[ \t]*(?P=fence)[ \t]*$",
+    flags=re.MULTILINE,
+)
 
 
 def is_inside_four_backticks(markdown: str, start_pos: int) -> bool:
@@ -36,7 +42,7 @@ def find_marimo_code_fences(markdown: str) -> list[re.Match[str]]:
 
 def collect_marimo_code(markdown: str) -> tuple[list[str], list[re.Match[str]]]:
     matches = find_marimo_code_fences(markdown)
-    code_blocks = [match.group(2).strip() for match in matches]
+    code_blocks = [match.group("code").strip() for match in matches]
     return code_blocks, matches
 
 
@@ -136,7 +142,7 @@ class MarimoPlugin(BasePlugin[MarimoPluginConfig]):
             }
 
             # Parse options from the code fence
-            fence_options = self.parse_options(match.group(1))
+            fence_options = self.parse_options(match.group("options"))
 
             # Merge default options with fence options, giving priority to fence options
             options = {**default_options, **fence_options}
